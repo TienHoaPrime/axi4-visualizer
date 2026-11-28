@@ -72,12 +72,15 @@ export default function App() {
           <Explorer sample={sample} mon={mon} cycle={pb.cycle} selection={selection} onSelect={setSelection} />
         </aside>
         <section className="view">
-          <AxiScene sample={sample} cycle={pb.cycle} txns={mon.txns} carrier={mon.carrier} tRef={pb.tRef}
-            playing={pb.playing} selection={selection} onSelect={setSelection} />
+          <AxiScene samples={sim.samples} cycle={pb.cycle} txns={mon.txns} errors={mon.errors} carrier={mon.carrier}
+            tRef={pb.tRef} playing={pb.playing} selection={selection} onSelect={setSelection} />
           <div className="legend">
             <span><i className="lamp on" /> đèn sáng = tín hiệu bằng 1</span>
-            <span>khối đứng chờ = VALID mà chưa READY</span>
+            <span>khối đứng chờ = VALID mà chưa READY, đỏ dần khi chờ lâu</span>
             <span>khối bay = handshake</span>
+            <span>toa trên W/R = beat của burst, toa vàng = LAST</span>
+            <span>vòng đỏ = lỗi giao thức</span>
+            <span>ô trong Slave = giao dịch đang chờ</span>
           </div>
         </section>
         <aside className="right">

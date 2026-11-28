@@ -145,6 +145,13 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 380px; border-top:
 .cycle-badge { white-space: nowrap; font-size: 12px; color: var(--muted); user-select: none; }
 .cycle-badge b { color: var(--warn); font-size: 14px; }
 .cycle-badge .rst { color: var(--err); }
+.pkt-label .stall { font-weight: 600; }
+.pkt-label .beat { color: #c9d3ea; }
+.err-label {
+  font: 600 11px ui-monospace, Menlo, monospace; white-space: nowrap; padding: 1px 6px; border-radius: 4px;
+  color: #fff; background: #b3122c; box-shadow: 0 0 10px #ff3b3b; pointer-events: none;
+}
+.rack-head { display: flex; gap: 14px; font: 9px ui-monospace, Menlo, monospace; color: var(--muted); white-space: nowrap; pointer-events: none; }
 
 @media (max-width: 1100px) {
   .app { height: auto; }
@@ -163,4 +170,5 @@ footer { display: grid; grid-template-columns: minmax(0, 1fr) 380px; border-top:
   .view { height: 58vh; order: -1; }
   .controls { margin-left: 0; }
   .controls input[type=range] { width: 120px; }
+  .legend { gap: 2px 10px; font-size: 9px; left: 6px; right: 6px; bottom: 4px; }
 }
