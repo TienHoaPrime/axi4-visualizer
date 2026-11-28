@@ -1,0 +1,2819 @@
+You said:
+giả sử anh muốn làm AXI protocol trước thì sao
+ChatGPT said:
+
+Mình rất đồng ý với hướng này. Thậm chí, bắt đầu từ AXI Protocol là một lựa chọn rất tốt để xây dựng NPU Hardware Visualizer theo phương pháp bottom-up.
+
+Lý do là AXI không chỉ là một protocol độc lập. Nó còn là nền tảng để bạn trực quan hóa những hoạt động phức tạp hơn trong NPU như DMA, memory access, outstanding transactions và interconnect.
+
+Mình đề xuất xây dựng một sản phẩm riêng trước:
+
+AXI Protocol Visualizer
+
+Mục tiêu: Người dùng có thể quan sát, tương tác và hiểu cách AXI hoạt động ở mức tín hiệu, transaction và timing.
+
+cnblogs.com
+1. Xây dựng từ bottom-up như thế nào?
+
+Mình sẽ chia thành 6 cấp độ. Mỗi cấp độ hoàn thành sẽ trở thành nền tảng cho cấp tiếp theo.
+
+Level 1 – AXI Signals
+
+Hiển thị các tín hiệu cơ bản:
+
+VALID, READY
+
+ADDR, DATA
+
+ID, LAST
+
+RESP
+
+Người dùng có thể bật/tắt từng tín hiệu và xem giá trị thay đổi.
+
+Level 2 – Handshake Mechanism
+
+Mô phỏng cơ chế VALID/READY theo clock cycle.
+
+VALID = 1, READY = 0: chờ handshake.
+
+VALID = 0, READY = 1: chưa có transfer.
+
+VALID = 1, READY = 1: transfer xảy ra tại cạnh clock.
+
+Level 3 – AXI Channels
+
+Hiển thị độc lập 5 channels:
+
+AW: Write Address
+
+W: Write Data
+
+B: Write Response
+
+AR: Read Address
+
+R: Read Data
+
+Level 4 – AXI Transactions
+
+Kết hợp các channel thành một Write Transaction hoặc Read Transaction.
+
+Hỗ trợ burst, beat counter, ID và response.
+
+Level 5 – Outstanding Transactions
+
+Mô phỏng nhiều transaction đồng thời, kể cả nhiều transaction cùng ID.
+
+Quan sát transaction queue, response ordering và backpressure.
+
+Level 6 – AXI Interconnect
+
+Kết nối nhiều master với nhiều slave, hiển thị arbitration và routing.
+
+Lưu ý: Đây là roadmap cho AXI4 Full. AXI4-Lite không có burst và ID như AXI4 Full, nên sẽ cần một profile riêng.
+
+2. Giao diện 3D nên thiết kế ra sao?
+
+Mình đề xuất giao diện có ba khu vực chính.
+
+surfer-project.org
+A. Main View – AXI Architecture
+
+Hiển thị hai thiết bị:
+
+AXI MASTER
+
+Request Generator
+
+AW
+
+Channel
+
+W
+
+Channel
+
+B
+
+Channel
+
+AR
+
+Channel
+
+R
+
+Channel
+
+AXI SLAVE
+
+Memory / Register Interface
+
+Sơ đồ logic 5 channel – không phải một bus vật lý đơn tuyến.
+
+Mỗi channel có một màu riêng. Khi có transfer, dữ liệu sẽ được biểu diễn bằng particle chạy theo hướng tương ứng.
+
+Đặc biệt:
+
+AW và W: Master → Slave.
+
+AR: Master → Slave.
+
+B và R: Slave → Master.
+
+B. Signal Inspector
+
+Khi click vào channel, hiển thị các tín hiệu và giá trị theo từng cycle.
+
+Ví dụ:
+
+Signal
+
+	
+
+Cycle 0
+
+	
+
+Cycle 1
+
+	
+
+Cycle 2
+
+AWVALID
+
+	
+
+1
+
+	
+
+1
+
+	
+
+0
+
+AWREADY
+
+	
+
+0
+
+	
+
+1
+
+	
+
+1
+
+AWADDR
+
+	
+
+0x1000
+
+	
+
+0x1000
+
+	
+
+-
+
+Người dùng có thể thấy chính xác handshake xảy ra ở Cycle 1.
+
+C. Waveform & Timeline
+vhdlwhiz.com
+
+Đây là một thành phần rất quan trọng.
+
+Mình muốn người dùng có thể:
+
+Play / Pause.
+
+Step Forward một cycle.
+
+Step Backward một cycle.
+
+Thay đổi clock frequency hiển thị.
+
+Chọn một transaction để highlight trên waveform.
+
+Xem thời điểm từng channel handshake.
+
+Như vậy, ứng dụng sẽ kết hợp được ưu điểm của waveform viewer và 3D hardware visualization.
+
+3. MVP đầu tiên: Chỉ làm AXI Handshake
+
+Mình không khuyên bắt đầu bằng cả 5 channels ngay lập tức.
+
+Hãy bắt đầu bằng một trường hợp rất nhỏ:
+
+Một AXI Master kết nối với một AXI Slave, chỉ mô phỏng Write Address Channel.
+
+Ví dụ:
+
+Cycle
+
+	
+
+AWVALID
+
+	
+
+AWREADY
+
+	
+
+AWADDR
+
+	
+
+Handshake
+
+0
+
+	
+
+0
+
+	
+
+0
+
+	
+
+-
+
+	
+
+No
+
+1
+
+	
+
+1
+
+	
+
+0
+
+	
+
+0x1000
+
+	
+
+No
+
+2
+
+	
+
+1
+
+	
+
+0
+
+	
+
+0x1000
+
+	
+
+No
+
+3
+
+	
+
+1
+
+	
+
+1
+
+	
+
+0x1000
+
+	
+
+Yes
+
+4
+
+	
+
+0
+
+	
+
+1
+
+	
+
+-
+
+	
+
+No
+
+Interactive AXI Handshake Demo
+
+Clock cycle
+
+0
+0
+AWVALID
+0
+AWREADY
+—
+AWADDR
+
+No address transfer
+
+Previous
+Next cycle
+
+Đây là logic đơn giản, nhưng nó sẽ giúp chúng ta xây dựng được nền tảng simulation engine.
+
+4. Kiến trúc phần mềm cho AXI Visualizer
+
+Mình đề xuất tách thành 4 module chính:
+
+AXI Visualization UI
+
+3D Scene · Waveform · Signal Inspector
+
+AXI Event Engine
+
+Transaction Events · Timeline · Playback
+
+AXI Protocol Model
+
+Handshake · Channel · Burst · ID · Response
+
+AXI Input Adapter
+
+Manual Scenario · JSON · SystemVerilog Trace
+
+Một số data structure ban đầu
+
+Ví dụ, định nghĩa tín hiệu AW:
+
+TypeScript
+interface AxiWriteAddress {
+  awvalid: boolean;
+  awready: boolean;
+  awaddr: bigint;
+  awid: number;
+  awlen: number;
+  awsize: number;
+  awburst: number;
+}
+
+Định nghĩa một AXI channel sample theo cycle:
+
+TypeScript
+interface AxiCycleSample {
+  cycle: number;
+  aw: AxiWriteAddress;
+  w: AxiWriteData;
+  b: AxiWriteResponse;
+  ar: AxiReadAddress;
+  r: AxiReadData;
+}
+
+Behavior model sẽ đọc sample, xác định handshake và tạo event cho visualization.
+
+Một lưu ý thiết kế: không nên chỉ lưu những cycle có handshake. Cần giữ cả những cycle stall, vì đó là lúc người dùng cần hiểu backpressure và timing.
+
+5. Roadmap thực hiện
+
+Phase
+
+	
+
+Nội dung
+
+	
+
+Ước lượng
+
+1
+
+	
+
+AXI Signal Viewer
+
+	
+
+2–3 ngày
+
+2
+
+	
+
+VALID/READY Simulator
+
+	
+
+2–3 ngày
+
+3
+
+	
+
+Five Channel Visualization
+
+	
+
+4–5 ngày
+
+4
+
+	
+
+Read/Write Transaction
+
+	
+
+4–6 ngày
+
+5
+
+	
+
+Burst, ID, Outstanding
+
+	
+
+5–7 ngày
+
+6
+
+	
+
+Waveform + Replay
+
+	
+
+4–6 ngày
+
+7
+
+	
+
+SystemVerilog Trace Import
+
+	
+
+5–8 ngày
+
+Đây là ước lượng prototype, không phải lịch cố định.
+
+6. Một điểm rất đáng làm: kết nối với SystemVerilog Testbench
+
+Đây sẽ là lợi thế lớn nhất so với một ứng dụng chỉ dùng để học AXI.
+
+Ví dụ, trong testbench của bạn có thể export các tín hiệu:
+
+systemverilog
+always @(posedge aclk) begin
+  if (aresetn) begin
+    $fdisplay(fd,
+      "%0d,%0b,%0b,%h,%0b,%0b",
+      cycle,
+      awvalid,
+      awready,
+      awaddr,
+      wvalid,
+      wready
+    );
+  end
+end
+
+Ứng dụng đọc file trace này và tái tạo hoạt động AXI.
+
+Sau đó bạn có thể xây dựng những tính năng rất hữu ích:
+
+Quan sát 8 write transactions cùng AWID.
+
+Xem nhiều outstanding requests.
+
+Phân biệt AW, W, B độc lập.
+
+Kiểm tra response ordering.
+
+Xem thời gian chờ do READY bị deassert.
+
+Theo dõi burst và từng data beat.
+
+Đặc biệt, trường hợp multiple outstanding transactions với cùng ID mà bạn từng nghiên cứu sẽ là một demo rất hay.
+
+7. Mình muốn chốt một lựa chọn kiến trúc trước khi bắt đầu
+
+Có hai cách xây dựng AXI Visualizer:
+
+A. Protocol-first
+
+forum.digilent.com
+
+Bắt đầu từ tín hiệu và waveform.
+
+Hiểu handshake và timing.
+
+Sau đó mới xây dựng transaction và 3D visualization.
+
+Khuyến nghị của mình
+
+B. Visualization-first
+
+resources.l-p.com
+
+Dựng không gian 3D trước.
+
+Tạo bus, master, slave.
+
+Sau đó thêm protocol behavior và waveform.
+
+Mình nghiêng hẳn về A – Protocol-first.
+
+Bởi vì khi behavior model đã chính xác, bạn có thể dùng cùng một model để xuất ra waveform, 2D diagram, 3D animation và transaction inspector.
+
+Một câu hỏi để chốt phạm vi: Anh muốn bắt đầu với AXI4 Full (5 channels, burst, ID, outstanding transactions) hay AXI4-Lite trước? Mình khuyên AXI4 Full, nhưng chỉ triển khai từng phần nhỏ theo roadmap trên.
+
+You said:
+hãy làm AXI full nha, hãy soạn cho mình nội dung nha. Mình sẽ nhờ claude làm phần còn lại. bạn hãy làm nội dung thật kĩ cho mình nha
+ChatGPT said:
+
+Mình sẽ soạn cho anh một bản Technical Specification + Implementation Brief thật chi tiết để đưa trực tiếp cho Claude.
+
+Mình chọn phạm vi là AMBA AXI4 Full, không phải AXI4-Lite. Mục tiêu không chỉ là tạo một giao diện 3D đẹp, mà là xây dựng một AXI protocol simulator có logic đúng, có thể quan sát từng clock cycle, từng handshake, từng transaction và sau này đọc được trace từ SystemVerilog testbench.
+
+Có một nguyên tắc mình muốn đặt ngay từ đầu:
+
+Protocol Model là nguồn sự thật; Visualization chỉ hiển thị trạng thái của Protocol Model.
+
+Như vậy, nếu sau này anh thay dữ liệu giả lập bằng trace từ VCS hoặc Xcelium, chúng ta không phải viết lại phần giao diện.
+
+Dưới đây là tài liệu bằng tiếng Anh để Claude có thể hiểu yêu cầu và triển khai theo từng phase. Anh có thể đưa nguyên nội dung này cho Claude làm tài liệu đầu vào.
+
+Writing
+AXI4 Full Protocol Visualizer
+Technical Specification and Implementation Brief
+
+Document Type: Technical Design Specification
+Author: Verification Engineering
+Date: 2026-11-28
+Protocol: AMBA AXI4 Full
+Project Type: Interactive Hardware Protocol Visualization
+Initial Mode: Protocol Simulation
+Future Mode: SystemVerilog Simulation Trace Playback
+
+1. Project Overview
+1.1. Purpose
+
+The AXI4 Full Protocol Visualizer is an interactive application
+designed to demonstrate, simulate, and visualize the behavior
+of the AMBA AXI4 Full protocol.
+
+The application must provide a visual representation of the
+five independent AXI channels, their handshakes, transactions,
+burst transfers, outstanding requests, and response behavior.
+
+The primary objective is to help hardware engineers and
+verification engineers understand AXI protocol behavior at
+signal, cycle, channel, and transaction levels.
+
+1.2. Core Objectives
+
+The application must support:
+
+Interactive AXI4 Master and Slave visualization.
+
+Independent visualization of all five AXI channels.
+
+Clock-cycle-based VALID/READY handshake simulation.
+
+AXI read and write transaction modeling.
+
+Burst transaction visualization.
+
+Multiple outstanding transactions.
+
+AXI ID tracking and response ordering.
+
+Backpressure and variable latency simulation.
+
+Waveform and transaction timeline visualization.
+
+Future integration with SystemVerilog simulation traces.
+
+1.3. Design Philosophy
+
+The implementation must follow these principles:
+
+Protocol correctness comes before visual effects.
+
+The protocol model must be independent of the UI.
+
+Every state transition must be deterministic.
+
+Every transfer must be associated with a clock edge.
+
+All five channels must operate independently.
+
+The simulator must support reproducible scenarios.
+
+Visualization must reflect actual protocol events.
+
+The architecture must support future trace integration.
+
+Do not implement the application as a collection of
+independent animations.
+
+Build a reusable protocol simulation engine first.
+
+2. Protocol Scope
+2.1. Target Protocol
+
+The initial implementation targets AMBA AXI4 Full.
+
+The application must not silently mix AXI4 Full behavior
+with AXI3 or AXI4-Lite behavior.
+
+The initial protocol profile must include:
+
+Five independent channels.
+
+VALID/READY handshaking.
+
+Single and burst transactions.
+
+FIXED, INCR, and WRAP bursts.
+
+Transaction IDs.
+
+Multiple outstanding transactions.
+
+Read and write responses.
+
+Backpressure.
+
+Configurable address and data widths.
+
+Configurable ID width.
+
+Configurable transaction latency.
+
+2.2. Five AXI Channels
+
+AXI4 Full consists of five independent channels.
+
+Channel	Direction	Description
+AW	Master to Slave	Write Address
+W	Master to Slave	Write Data
+B	Slave to Master	Write Response
+AR	Master to Slave	Read Address
+R	Slave to Master	Read Data
+
+Each channel must have its own VALID/READY handshake.
+
+The five channels must not be implemented as one
+serialized transaction interface.
+
+AW and W are independent.
+
+AR and the write channels are also independent.
+
+Read and write transactions may progress concurrently.
+
+2.3. Channel Direction
+
+The visualization must clearly show channel direction.
+
+Channel	Direction
+AW	Master -> Slave
+W	Master -> Slave
+B	Slave -> Master
+AR	Master -> Slave
+R	Slave -> Master
+
+Use consistent colors for the five channels.
+
+Suggested initial palette:
+
+AW: Orange
+
+W: Cyan
+
+B: Purple
+
+AR: Blue
+
+R: Green
+
+Colors must be configurable in the UI.
+
+3. AXI Signal Model
+3.1. Global Signals
+
+The simulator must model:
+
+Signal	Description
+ACLK	AXI clock
+ARESETn	Active-low reset
+
+The simulator must support reset assertion and deassertion.
+
+The default simulation clock is a logical clock. Real-time
+wall-clock timing is not required for protocol correctness.
+
+The protocol model must use discrete clock cycles.
+
+3.2. Write Address Channel
+
+The AW channel describes a write transaction's address
+and attributes.
+
+Signal	Description
+AWVALID	Master presents a valid address
+AWREADY	Slave accepts the address
+AWADDR	Write address
+AWID	Write transaction ID
+AWLEN	Burst length minus one
+AWSIZE	Number of bytes per beat, expressed as log2
+AWBURST	Burst type
+AWLOCK	Lock attribute
+AWCACHE	Cache attributes
+AWPROT	Protection attributes
+AWQOS	Quality-of-service attribute
+AWREGION	Region attribute, if implemented
+AWUSER	Optional user-defined information
+
+The initial implementation must support the core signals:
+
+AWVALID, AWREADY, AWADDR, AWID, AWLEN, AWSIZE,
+and AWBURST.
+
+Other attributes should be represented as optional fields.
+
+3.3. Write Data Channel
+
+The W channel carries write data.
+
+Signal	Description
+WVALID	Master presents valid write data
+WREADY	Slave accepts write data
+WDATA	Write data
+WSTRB	Byte write enables
+WLAST	Indicates the final beat
+WUSER	Optional user-defined information
+
+The simulator must support multiple data beats per burst.
+
+Each accepted data beat must be represented separately.
+
+AXI4 does not have the AXI3 WID signal.
+
+Write data bursts are associated with write addresses
+in write-address acceptance order.
+
+AXI4 does not support write-data interleaving between
+different write transactions.
+
+3.4. Write Response Channel
+
+The B channel reports the completion status of a write.
+
+Signal	Description
+BVALID	Slave presents a valid response
+BREADY	Master accepts the response
+BID	Write response ID
+BRESP	Write response status
+BUSER	Optional user-defined information
+
+The supported response values are:
+
+BRESP	Meaning
+OKAY	Normal access success
+EXOKAY	Exclusive access success
+SLVERR	Slave error
+DECERR	Decode error
+
+The simulator must associate each B response with
+the correct accepted write transaction.
+
+A write response must not be generated until the
+corresponding write address and all write data beats
+have been accepted.
+
+3.5. Read Address Channel
+
+The AR channel describes a read transaction.
+
+Signal	Description
+ARVALID	Master presents a valid read address
+ARREADY	Slave accepts the address
+ARADDR	Read address
+ARID	Read transaction ID
+ARLEN	Burst length minus one
+ARSIZE	Number of bytes per beat, expressed as log2
+ARBURST	Burst type
+ARLOCK	Lock attribute
+ARCACHE	Cache attributes
+ARPROT	Protection attributes
+ARQOS	Quality-of-service attribute
+ARREGION	Region attribute, if implemented
+ARUSER	Optional user-defined information
+
+The initial implementation must support:
+
+ARVALID, ARREADY, ARADDR, ARID, ARLEN,
+ARSIZE, and ARBURST.
+
+3.6. Read Data Channel
+
+The R channel carries read data and response information.
+
+Signal	Description
+RVALID	Slave presents valid read data
+RREADY	Master accepts read data
+RDATA	Read data
+RID	Read transaction ID
+RRESP	Read response status
+RLAST	Indicates the final beat
+RUSER	Optional user-defined information
+
+Each accepted read data beat must be represented
+as an individual transfer event.
+
+The simulator must track:
+
+RID
+
+Beat index
+
+RDATA
+
+RRESP
+
+RLAST
+
+Handshake cycle
+
+4. VALID/READY Handshake Model
+4.1. Fundamental Rule
+
+A transfer occurs on a rising clock edge when:
+
+VALID == 1 && READY == 1
+
+The simulator must use the following logical condition:
+
+transfer = valid && ready
+
+The transfer must be recorded at the corresponding
+active clock edge.
+
+Do not consider VALID or READY alone as a completed transfer.
+
+4.2. Handshake Cases
+VALID	READY	Meaning
+0	0	No transfer
+0	1	Receiver is ready
+1	0	Transfer is pending
+1	1	Transfer occurs
+
+The UI must distinguish all four cases.
+
+4.3. VALID Stability
+
+When VALID is asserted and READY is low, the source must
+keep VALID asserted and maintain the associated payload
+until the transfer occurs.
+
+The payload includes all applicable channel fields.
+
+For example, when AWVALID is high and AWREADY is low:
+
+AWVALID must remain asserted.
+
+AWADDR must remain stable.
+
+AWID must remain stable.
+
+AWLEN must remain stable.
+
+AWSIZE must remain stable.
+
+AWBURST must remain stable.
+
+Equivalent rules apply to the other channels.
+
+The simulator must detect illegal payload changes
+during a stalled transfer.
+
+4.4. READY Behavior
+
+READY may be asserted before VALID.
+
+A receiver is allowed to indicate readiness before
+a transfer is presented.
+
+The simulator must not assume that VALID and READY
+must be asserted in a particular order.
+
+4.5. Independent Handshakes
+
+The five channels must have independent handshake logic.
+
+For example:
+
+AW may complete before W begins.
+
+W may be stalled while AW is accepted.
+
+B may be delayed after all W beats complete.
+
+AR and AW may be accepted in the same cycle.
+
+R and W may transfer in the same cycle.
+
+Do not force all channels to complete sequentially.
+
+5. AXI Burst Model
+5.1. Burst Length
+
+AXI4 uses AxLEN to encode the number of beats minus one.
+
+Number of beats = AxLEN + 1
+
+For AXI4:
+
+AxLEN = 0 represents one beat.
+
+AxLEN = 1 represents two beats.
+
+AxLEN = 15 represents sixteen beats.
+
+AxLEN = 255 represents 256 beats.
+
+The simulator must display both the encoded value
+and the actual number of beats.
+
+5.2. Transfer Size
+
+AxSIZE specifies the number of bytes per transfer beat
+as a power of two.
+
+Bytes per beat = 2 ^ AxSIZE
+
+For example:
+
+AxSIZE	Bytes per Beat
+0	1
+1	2
+2	4
+3	8
+4	16
+5	32
+6	64
+7	128
+
+The configured data bus width must be considered when
+validating AxSIZE.
+
+5.3. Burst Types
+
+The simulator must support three burst types.
+
+FIXED
+
+The address remains the same for every beat.
+
+Typical use cases include FIFO access.
+
+INCR
+
+The address increments by the transfer size.
+
+Address progression must follow the AXI burst address
+generation rules, including alignment behavior.
+
+WRAP
+
+The address increments and wraps around at a boundary.
+
+The initial implementation must validate legal WRAP
+burst lengths and alignment requirements.
+
+For AXI4 WRAP bursts, legal burst lengths are:
+
+2 beats
+
+4 beats
+
+8 beats
+
+16 beats
+
+5.4. Burst Visualization
+
+Each burst must be represented as a group of beats.
+
+Example:
+
+Write transaction:
+
+AWADDR = 0x1000
+
+AWLEN = 3
+
+AWSIZE = 2
+
+AWBURST = INCR
+
+This represents four beats, each transferring
+four bytes.
+
+The visualization must display:
+
+Beat	Address	Data	WSTRB	WLAST
+0	0x1000	Data 0	1111	0
+1	0x1004	Data 1	1111	0
+2	0x1008	Data 2	1111	0
+3	0x100C	Data 3	1111	1
+
+The example assumes a 32-bit data bus and full
+byte strobes.
+
+The UI must highlight the current beat during playback.
+
+5.5. Boundary Validation
+
+The simulator must validate:
+
+Burst length.
+
+Transfer size.
+
+Burst type.
+
+Address alignment.
+
+4KB boundary restrictions.
+
+WLAST and RLAST placement.
+
+For the initial AXI4 profile, transactions must not
+cross a 4KB address boundary.
+
+Validation must be configurable and must report
+the exact cycle and transaction associated with an error.
+
+6. Write Transaction Model
+6.1. Write Transaction Lifecycle
+
+A write transaction consists of three channel activities:
+
+Write Address Channel (AW)
+
+Write Data Channel (W)
+
+Write Response Channel (B)
+
+The AW and W channels operate independently.
+
+The write response is returned after the address and
+all data beats have been accepted.
+
+6.2. Write Transaction State
+
+Each write transaction must track:
+
+Transaction ID.
+
+Write address.
+
+Burst length.
+
+Transfer size.
+
+Burst type.
+
+Expected number of data beats.
+
+Accepted number of data beats.
+
+WLAST status.
+
+Address acceptance cycle.
+
+First data acceptance cycle.
+
+Final data acceptance cycle.
+
+Response generation cycle.
+
+Response acceptance cycle.
+
+BRESP.
+
+Transaction state.
+
+Suggested states:
+
+CREATED
+
+AW_PENDING
+
+AW_ACCEPTED
+
+W_PENDING
+
+DATA_IN_PROGRESS
+
+DATA_COMPLETE
+
+B_PENDING
+
+B_ACCEPTED
+
+COMPLETED
+
+ERROR
+
+The implementation must not assume that AW and W
+are accepted in the same cycle.
+
+6.3. Write Data Association
+
+AXI4 does not carry WID.
+
+Therefore, write data bursts must be associated with
+write address transactions in the order in which
+their AW transfers are accepted.
+
+The simulator must maintain a write-data association
+queue.
+
+The queue must support multiple outstanding writes.
+
+6.4. Write Response Ordering
+
+Write responses with the same ID must preserve the
+required ordering.
+
+Responses with different IDs may be returned in a
+different order, subject to AXI ordering requirements
+and the configured interconnect or slave behavior.
+
+The simulator must not implement a simplistic rule
+that requires every B response to follow global
+AW acceptance order.
+
+6.5. Important Scenario
+
+Support multiple write transactions with the same AWID.
+
+Example:
+
+Transaction 0: AWID = 3, AWADDR = 0x1000
+
+Transaction 1: AWID = 3, AWADDR = 0x2000
+
+Transaction 2: AWID = 3, AWADDR = 0x3000
+
+The UI must distinguish all three transactions.
+
+Transaction identity must not rely on ID alone.
+
+Use an internal unique transaction handle.
+
+The transaction handle is a simulator identifier,
+not an AXI protocol signal.
+
+7. Read Transaction Model
+7.1. Read Transaction Lifecycle
+
+A read transaction consists of:
+
+Read Address Channel (AR)
+
+Read Data Channel (R)
+
+The slave may return read data after accepting
+the corresponding read address.
+
+The read transaction is complete when the final
+read data beat is accepted.
+
+7.2. Read Transaction State
+
+Each read transaction must track:
+
+Transaction ID.
+
+Read address.
+
+Burst length.
+
+Transfer size.
+
+Burst type.
+
+Expected beat count.
+
+Accepted beat count.
+
+Current beat index.
+
+Address acceptance cycle.
+
+First data cycle.
+
+Final data cycle.
+
+RRESP for each beat.
+
+Completion cycle.
+
+Transaction state.
+
+Suggested states:
+
+CREATED
+
+AR_PENDING
+
+AR_ACCEPTED
+
+R_PENDING
+
+DATA_IN_PROGRESS
+
+DATA_COMPLETE
+
+COMPLETED
+
+ERROR
+
+7.3. Read Data Ordering
+
+Read responses with the same ID must preserve
+the required ordering.
+
+Read responses with different IDs may be interleaved
+or reordered where permitted by the protocol.
+
+The simulator must associate every R beat with
+the correct read transaction.
+
+7.4. RLAST Validation
+
+RLAST must be asserted on the final beat of a burst.
+
+The simulator must validate:
+
+RLAST is low for non-final beats.
+
+RLAST is high for the final beat.
+
+The number of accepted beats matches ARLEN + 1.
+
+An invalid RLAST position must produce a protocol error.
+
+8. Outstanding Transactions and ID Management
+8.1. Outstanding Transactions
+
+The simulator must support multiple transactions
+in flight at the same time.
+
+The user must be able to configure:
+
+Maximum outstanding reads.
+
+Maximum outstanding writes.
+
+Maximum outstanding transactions per ID.
+
+Maximum total outstanding transactions.
+
+These limits are simulation configuration values.
+
+They must not be presented as universal AXI4 limits.
+
+8.2. ID Management
+
+The simulator must track:
+
+AWID for write transactions.
+
+BID for write responses.
+
+ARID for read transactions.
+
+RID for read responses.
+
+The internal transaction database must use unique
+transaction handles.
+
+AXI ID values are not guaranteed to uniquely identify
+one transaction when multiple requests are outstanding
+with the same ID.
+
+8.3. Transaction Inspector
+
+When a transaction is selected, display:
+
+Internal transaction handle.
+
+AXI ID.
+
+Address.
+
+Burst attributes.
+
+Expected beat count.
+
+Accepted beat count.
+
+Current state.
+
+Start cycle.
+
+Completion cycle.
+
+Latency.
+
+Response status.
+
+8.4. Required Stress Scenario
+
+Implement a scenario with at least eight outstanding
+write transactions sharing the same AWID.
+
+The scenario must demonstrate:
+
+Multiple AW handshakes.
+
+Independent W channel activity.
+
+Multiple transactions in progress.
+
+Correct write-data association.
+
+Correct B response association.
+
+Same-ID response ordering.
+
+No transaction loss or duplication.
+
+9. Backpressure and Latency Model
+9.1. Backpressure
+
+The simulator must allow the receiver to deassert READY.
+
+Example:
+
+Master asserts AWVALID.
+
+Slave keeps AWREADY low for three cycles.
+
+Slave asserts AWREADY.
+
+Handshake occurs.
+
+The master completes the transfer.
+
+The UI must display the waiting period.
+
+9.2. Configurable READY Patterns
+
+Provide the following READY modes:
+
+Always Ready
+
+Always Not Ready
+
+Fixed Delay
+
+Periodic Stall
+
+Random Stall
+
+User-Defined Pattern
+
+The random mode must support a reproducible seed.
+
+9.3. Configurable Response Latency
+
+Allow the user to configure:
+
+Read address acceptance delay.
+
+Write address acceptance delay.
+
+Write data acceptance delay.
+
+Write response latency.
+
+Read data latency.
+
+Inter-beat delay.
+
+The simulator must distinguish:
+
+Address acceptance latency.
+
+Data transfer latency.
+
+Response latency.
+
+Total transaction latency.
+
+Do not combine these into one unexplained delay value.
+
+10. Architecture and UI Requirements
+10.1. Main Application Layout
+
+The application should use a dark technical interface.
+
+The main screen must contain:
+
+Left Panel: Component Explorer
+
+Display:
+
+AXI Master
+
+AXI Slave
+
+AW Channel
+
+W Channel
+
+B Channel
+
+AR Channel
+
+R Channel
+
+Transaction Queue
+
+Protocol Configuration
+
+Allow users to select individual components.
+
+Center Panel: AXI Architecture View
+
+Display the Master and Slave as separate hardware blocks.
+
+Connect them through five independent channel paths.
+
+Each channel must have:
+
+A distinct color.
+
+A direction indicator.
+
+VALID status.
+
+READY status.
+
+Transfer activity.
+
+Transaction information.
+
+Right Panel: Signal Inspector
+
+Display all relevant signal values.
+
+The inspector must update according to the selected channel
+and current simulation cycle.
+
+Bottom Panel: Timeline and Event Log
+
+Display:
+
+Clock cycle.
+
+Channel handshakes.
+
+Transaction events.
+
+Protocol errors.
+
+Simulation status.
+
+10.2. Channel Interaction
+
+When the user selects a channel:
+
+Highlight its visual path.
+
+Display its signals.
+
+Display its transfer history.
+
+Display related transactions.
+
+Show handshake cycles.
+
+Show stall periods.
+
+10.3. Transaction Interaction
+
+When the user selects a transaction:
+
+Highlight the associated channels.
+
+Highlight all relevant data beats.
+
+Show transaction attributes.
+
+Show the transaction state.
+
+Show the complete lifecycle.
+
+10.4. Animation Rules
+
+Animations must be driven by protocol events.
+
+Examples:
+
+VALID asserted: highlight the channel.
+
+READY asserted: highlight receiver readiness.
+
+VALID and READY handshake: create a transfer pulse.
+
+Write data beat accepted: animate one data packet.
+
+Read data beat accepted: animate one return packet.
+
+Transaction completed: show completion status.
+
+Protocol error: highlight the affected channel.
+
+Animations must not change protocol behavior.
+
+The simulation engine remains the source of truth.
+
+11. Clock and Simulation Engine
+11.1. Discrete Cycle Model
+
+The protocol simulator must operate using discrete clock cycles.
+
+The simulation must not depend on browser animation
+frame rate.
+
+Each cycle must have a deterministic state.
+
+The simulation engine must provide:
+
+Reset.
+
+Start.
+
+Pause.
+
+Resume.
+
+Step one cycle.
+
+Step one event.
+
+Restart.
+
+Replay.
+
+Simulation speed control.
+
+11.2. Simulation Phases
+
+Each simulated cycle should follow a well-defined process:
+
+Evaluate current channel outputs.
+
+Determine channel handshakes.
+
+Record accepted transfers.
+
+Update transaction state.
+
+Update internal queues.
+
+Schedule future responses.
+
+Validate protocol rules.
+
+Generate simulation events.
+
+Commit the next cycle state.
+
+The implementation must define clearly how READY
+and VALID are generated and when they become visible.
+
+Avoid updating channel outputs in a way that causes
+a transfer to be counted twice.
+
+11.3. Determinism
+
+The same initial configuration and random seed
+must generate the same simulation result.
+
+The engine must not depend on uncontrolled timing
+or UI rendering callbacks.
+
+12. Event Model
+
+The protocol model must publish events to a separate
+event engine.
+
+Suggested event types:
+
+RESET_ASSERTED
+
+RESET_RELEASED
+
+AW_VALID_ASSERTED
+
+AW_HANDSHAKE
+
+W_VALID_ASSERTED
+
+W_HANDSHAKE
+
+B_VALID_ASSERTED
+
+B_HANDSHAKE
+
+AR_VALID_ASSERTED
+
+AR_HANDSHAKE
+
+R_VALID_ASSERTED
+
+R_HANDSHAKE
+
+TRANSACTION_CREATED
+
+TRANSACTION_COMPLETED
+
+PROTOCOL_ERROR
+
+Each event must include:
+
+Event ID.
+
+Cycle.
+
+Channel.
+
+Event type.
+
+Transaction handle, if applicable.
+
+AXI ID, if applicable.
+
+Relevant signal snapshot.
+
+Event description.
+
+Events must be immutable after they are committed.
+
+The UI must consume events without modifying
+the underlying protocol model.
+
+13. Protocol Checker
+
+The application must include a protocol validation module.
+
+The initial checker must validate:
+
+VALID stability during backpressure.
+
+Payload stability during backpressure.
+
+Correct AW and W transaction association.
+
+Correct number of W beats.
+
+Correct WLAST placement.
+
+Correct RLAST placement.
+
+Correct read beat count.
+
+Correct response association.
+
+Same-ID response ordering.
+
+Burst legality.
+
+Transfer-size legality.
+
+Address alignment rules.
+
+4KB boundary restrictions.
+
+Reset behavior.
+
+Every error must include:
+
+Error code.
+
+Error description.
+
+Cycle number.
+
+Channel.
+
+Transaction handle.
+
+Relevant signal values.
+
+The checker must distinguish protocol violations
+from simulator configuration errors.
+
+14. Recommended Software Architecture
+
+Use a modular architecture.
+
+The protocol model must not import React components
+or visualization-specific code.
+
+Suggested project structure:
+
+axi4-visualizer/
+|
+|-- src/
+|   |
+|   |-- app/
+|   |   |-- App.tsx
+|   |   |-- routes/
+|   |
+|   |-- components/
+|   |   |-- layout/
+|   |   |-- panels/
+|   |   |-- controls/
+|   |
+|   |-- protocol/
+|   |   |-- axi-types.ts
+|   |   |-- axi-config.ts
+|   |   |-- axi-signals.ts
+|   |   |-- axi-handshake.ts
+|   |   |-- axi-burst.ts
+|   |   |-- axi-write.ts
+|   |   |-- axi-read.ts
+|   |   |-- axi-id-manager.ts
+|   |   |-- axi-queues.ts
+|   |   |-- axi-checker.ts
+|   |
+|   |-- simulator/
+|   |   |-- simulation-engine.ts
+|   |   |-- clock-engine.ts
+|   |   |-- scheduler.ts
+|   |   |-- scenario-runner.ts
+|   |   |-- random-generator.ts
+|   |
+|   |-- events/
+|   |   |-- event-types.ts
+|   |   |-- event-bus.ts
+|   |   |-- event-recorder.ts
+|   |
+|   |-- visualization/
+|   |   |-- scene/
+|   |   |-- channels/
+|   |   |-- particles/
+|   |   |-- animations/
+|   |
+|   |-- waveform/
+|   |   |-- waveform-model.ts
+|   |   |-- waveform-renderer.ts
+|   |
+|   |-- scenarios/
+|   |   |-- basic-write.ts
+|   |   |-- basic-read.ts
+|   |   |-- burst-write.ts
+|   |   |-- burst-read.ts
+|   |   |-- backpressure.ts
+|   |   |-- outstanding.ts
+|   |
+|   |-- adapters/
+|   |   |-- manual-input.ts
+|   |   |-- json-trace.ts
+|   |
+|   |-- store/
+|   |
+|   |-- styles/
+|   |
+|   |-- tests/
+|
+|-- public/
+|-- package.json
+|-- tsconfig.json
+|-- README.md
+
+The exact structure may be adjusted if there is a
+clear architectural reason.
+
+Do not put all protocol logic in one large file.
+
+15. Technology Stack
+
+Use the following recommended stack:
+
+Technology	Responsibility
+React	Application UI
+TypeScript	Type-safe application logic
+Vite	Development and build
+Tailwind CSS	UI styling
+Three.js	3D visualization
+React Three Fiber	React integration for Three.js
+Zustand	UI and application state
+GSAP	Optional UI animation
+GLSL	Advanced GPU visual effects
+Vitest	Unit testing
+
+The initial implementation should prioritize correctness
+and maintainability over advanced visual effects.
+
+Avoid introducing unnecessary libraries.
+
+16. Simulation Scenarios
+
+The application must provide predefined scenarios.
+
+Scenario 1: Basic Write
+
+Demonstrate:
+
+AW handshake.
+
+W handshake.
+
+B response.
+
+Transaction completion.
+
+Scenario 2: Basic Read
+
+Demonstrate:
+
+AR handshake.
+
+Multiple R beats.
+
+RLAST.
+
+Transaction completion.
+
+Scenario 3: Single-Beat Write
+
+Use AWLEN = 0.
+
+Verify one W beat and WLAST assertion.
+
+Scenario 4: INCR Burst Write
+
+Use a multi-beat INCR burst.
+
+Display the address and data progression.
+
+Scenario 5: FIXED Burst
+
+Demonstrate multiple transfers at a fixed address.
+
+Scenario 6: WRAP Burst
+
+Demonstrate a legal WRAP burst.
+
+Show address wraparound behavior.
+
+Scenario 7: AW/W Independence
+
+Accept AW before W.
+
+Also demonstrate W channel waiting behavior.
+
+Do not force AW and W handshakes to occur together.
+
+Scenario 8: Backpressure
+
+Hold READY low for configurable cycles.
+
+Demonstrate VALID and payload stability.
+
+Scenario 9: Multiple Outstanding Reads
+
+Accept multiple AR transactions before all previous
+read responses have completed.
+
+Scenario 10: Multiple Outstanding Writes
+
+Accept multiple AW transactions while previous writes
+are still in progress.
+
+Scenario 11: Same-ID Outstanding Writes
+
+Issue at least eight write transactions using
+the same AWID.
+
+Verify write-data association and response ordering.
+
+Scenario 12: Read and Write Concurrency
+
+Execute read and write transactions simultaneously.
+
+Show independent channel activity.
+
+Scenario 13: Random Traffic
+
+Generate deterministic randomized traffic.
+
+Allow the user to configure the random seed.
+
+Scenario 14: Protocol Error Injection
+
+Provide optional invalid behavior to demonstrate
+the protocol checker.
+
+Examples:
+
+Payload changes while stalled.
+
+Incorrect WLAST.
+
+Incorrect RLAST.
+
+Invalid burst configuration.
+
+Error injection must be explicitly enabled.
+
+Normal scenarios must remain protocol compliant.
+
+17. Waveform Viewer
+
+The waveform viewer is a core feature, not a decorative
+component.
+
+It must display signals over simulation cycles.
+
+Initial required signals:
+
+ACLK
+
+ARESETn
+
+AWVALID
+
+AWREADY
+
+AWADDR
+
+AWID
+
+WVALID
+
+WREADY
+
+WDATA
+
+WSTRB
+
+WLAST
+
+BVALID
+
+BREADY
+
+BID
+
+BRESP
+
+ARVALID
+
+ARREADY
+
+ARADDR
+
+ARID
+
+RVALID
+
+RREADY
+
+RDATA
+
+RRESP
+
+RLAST
+
+The user must be able to:
+
+Zoom in and out.
+
+Scroll through cycles.
+
+Select signals.
+
+Group signals by channel.
+
+Highlight handshake cycles.
+
+Navigate to a transaction.
+
+Navigate to a protocol error.
+
+The waveform and architecture visualization must
+use the same simulation timeline.
+
+18. Testing Requirements
+
+The protocol model must be tested independently
+from the UI.
+
+Use unit tests for:
+
+Handshake detection.
+
+VALID stability.
+
+Payload stability.
+
+Burst length calculation.
+
+Burst address generation.
+
+WLAST validation.
+
+RLAST validation.
+
+Write-data association.
+
+Transaction ID tracking.
+
+Response ordering.
+
+Outstanding transaction management.
+
+Reset behavior.
+
+Use scenario tests for:
+
+Basic read.
+
+Basic write.
+
+Burst read.
+
+Burst write.
+
+Backpressure.
+
+Same-ID outstanding writes.
+
+Concurrent read and write.
+
+Invalid protocol behavior.
+
+The test suite must verify both successful and
+unsuccessful scenarios.
+
+Every simulation scenario must be reproducible.
+
+19. Future SystemVerilog Trace Integration
+
+The architecture must support a future adapter
+for importing simulation traces.
+
+The initial input format should be JSON Lines.
+
+Example:
+
+{"cycle":1,"channel":"AW","awvalid":1,"awready":0,"awaddr":"0x1000","awid":3}
+{"cycle":2,"channel":"AW","awvalid":1,"awready":1,"awaddr":"0x1000","awid":3}
+{"cycle":3,"channel":"W","wvalid":1,"wready":1,"wdata":"0x12345678","wlast":1}
+{"cycle":5,"channel":"B","bvalid":1,"bready":1,"bid":3,"bresp":"OKAY"}
+
+The adapter must:
+
+Parse trace records.
+
+Validate required fields.
+
+Preserve cycle ordering.
+
+Reconstruct channel states.
+
+Generate protocol events.
+
+Support playback and navigation.
+
+Display malformed trace errors.
+
+The trace format is an application-level interface.
+It must not be described as an official AXI standard format.
+
+Do not make the trace adapter dependent on
+a particular simulator.
+
+20. Performance Requirements
+
+The application must remain responsive during
+large simulations.
+
+Initial performance targets:
+
+Support at least 1000 simulated cycles.
+
+Support multiple outstanding transactions.
+
+Avoid creating one React component per signal sample.
+
+Avoid creating one React component per particle.
+
+Separate simulation updates from rendering updates.
+
+Use efficient waveform data structures.
+
+Use GPU instancing when rendering many objects.
+
+Support pausing and replay without losing state.
+
+These are initial engineering targets, not protocol limits.
+
+21. Development Phases
+
+Implement the project incrementally.
+
+Do not attempt to implement every feature in one step.
+
+Phase 1: Protocol Foundation
+
+Implement:
+
+TypeScript project setup.
+
+AXI signal types.
+
+Configurable bus parameters.
+
+Clock and reset model.
+
+VALID/READY handshake engine.
+
+Basic unit tests.
+
+Deliverable:
+
+A working AXI handshake simulation engine.
+
+Phase 2: Five Channel Model
+
+Implement:
+
+AW channel.
+
+W channel.
+
+B channel.
+
+AR channel.
+
+R channel.
+
+Independent channel handshakes.
+
+Deliverable:
+
+All five channels can operate independently.
+
+Phase 3: Read and Write Transactions
+
+Implement:
+
+Write transaction lifecycle.
+
+Read transaction lifecycle.
+
+Burst tracking.
+
+Beat counters.
+
+WLAST and RLAST validation.
+
+Transaction database.
+
+Deliverable:
+
+Correct basic read and write transactions.
+
+Phase 4: Outstanding and ID Management
+
+Implement:
+
+Multiple outstanding requests.
+
+Same-ID tracking.
+
+Response ordering.
+
+Write-data association queue.
+
+Concurrent read and write traffic.
+
+Deliverable:
+
+Support complex transaction scenarios.
+
+Phase 5: Protocol Checker
+
+Implement:
+
+Protocol validation.
+
+Error reporting.
+
+Error navigation.
+
+Error injection scenarios.
+
+Deliverable:
+
+A useful protocol debugging environment.
+
+Phase 6: Visualization
+
+Implement:
+
+Master and Slave blocks.
+
+Five channel paths.
+
+Channel status.
+
+Transaction highlighting.
+
+Signal inspector.
+
+Interactive controls.
+
+Deliverable:
+
+A functional AXI protocol visualization.
+
+Phase 7: Waveform and Timeline
+
+Implement:
+
+Signal waveform.
+
+Cycle navigation.
+
+Event timeline.
+
+Transaction correlation.
+
+Playback and replay.
+
+Deliverable:
+
+A complete interactive AXI protocol analyzer.
+
+Phase 8: Advanced Features
+
+Implement:
+
+Burst visualization.
+
+Random traffic.
+
+Performance optimization.
+
+SystemVerilog trace import.
+
+Advanced 3D effects.
+
+Deliverable:
+
+An extensible AXI4 Full visualization platform.
+
+22. Definition of Done
+
+The first complete release must satisfy:
+
+All five AXI channels are modeled independently.
+
+VALID/READY handshakes are cycle accurate.
+
+Read transactions work correctly.
+
+Write transactions work correctly.
+
+FIXED, INCR, and WRAP bursts are supported.
+
+Multiple outstanding transactions are supported.
+
+Same-ID transactions are distinguishable.
+
+Backpressure is correctly modeled.
+
+WLAST and RLAST are validated.
+
+Protocol violations are reported.
+
+The waveform matches the simulation model.
+
+The architecture view reflects actual events.
+
+Simulation can be paused and replayed.
+
+Scenarios are deterministic.
+
+Protocol logic is independent of React UI.
+
+23. Important Implementation Constraints
+
+The following constraints are mandatory.
+
+Protocol Correctness
+
+Do not simplify AXI behavior in a way that violates
+the AXI4 protocol.
+
+If a behavior is not implemented, document it.
+
+Do not silently treat unsupported features as supported.
+
+Separation of Concerns
+
+Keep the following modules independent:
+
+Protocol model.
+
+Simulation engine.
+
+Event engine.
+
+Visualization engine.
+
+Waveform renderer.
+
+Trace adapter.
+
+Data Integrity
+
+Every accepted transfer must be recorded exactly once.
+
+Every response must be associated with the correct
+transaction.
+
+Never use AXI ID alone as an internal unique
+transaction identifier.
+
+Simulation Timing
+
+Do not use JavaScript animation frame timing
+as the protocol clock.
+
+Use a deterministic discrete-cycle simulation model.
+
+UI Behavior
+
+The UI must not directly modify protocol state.
+
+User actions must be translated into simulation
+commands or configuration updates.
+
+Documentation
+
+Document every public interface, core data structure,
+and important simulation function.
+
+Explain the purpose of each function and class.
+
+Use meaningful naming conventions.
+
+Keep source code readable and maintainable.
+
+24. Instructions for the Implementation Agent
+
+Before implementing the project:
+
+Inspect the existing repository.
+
+Identify the current framework and dependencies.
+
+Review existing source code and conventions.
+
+Propose the implementation architecture.
+
+Identify protocol features and assumptions.
+
+Create a phased implementation plan.
+
+Do not overwrite existing project files without
+understanding their purpose.
+
+Implement one phase at a time.
+
+After each phase:
+
+Run unit tests.
+
+Run the application.
+
+Check TypeScript compilation.
+
+Review protocol behavior.
+
+Summarize completed functionality.
+
+List known limitations.
+
+Identify the next phase.
+
+Do not claim protocol compliance based only on
+a successful visual demonstration.
+
+The protocol model must have independent tests.
+
+When protocol details are ambiguous, explicitly
+identify the ambiguity and consult the applicable
+AMBA AXI specification rather than inventing behavior.
+
+25. Final Product Vision
+
+The final product should be more than an AXI animation.
+
+It should be an interactive hardware protocol
+learning and debugging platform.
+
+Users should be able to understand:
+
+What happens on each AXI channel.
+
+Why a handshake occurs.
+
+How backpressure affects transfers.
+
+How bursts are executed.
+
+How IDs identify transaction streams.
+
+How outstanding transactions behave.
+
+How responses are associated with requests.
+
+How read and write traffic operate concurrently.
+
+Where protocol violations occur.
+
+The architecture must also serve as the foundation
+for a future NPU Hardware Visualizer.
+
+Future extensions may include:
+
+AXI Interconnect.
+
+AXI Crossbar.
+
+DMA engines.
+
+SRAM and memory controllers.
+
+NPU configuration buffers.
+
+Tensor and Vector engines.
+
+Barrier synchronization.
+
+Full NPU data-flow visualization.
+
+The AXI4 Full Protocol Visualizer is the first
+building block of a larger NPU Hardware Visualization
+platform.
+
+2. Những điểm kỹ thuật anh cần đặc biệt chú ý
+
+Có 5 điểm mình cố ý đưa sâu vào specification vì chúng rất dễ bị implement sai nếu chỉ nhìn AXI như một sơ đồ animation.
+
+2.1. AW và W không nhất thiết handshake cùng cycle
+
+Ví dụ:
+
+AW/W independent handshake
+
+Minh họa một write transaction
+
+Cycle
+
+	
+
+AWVALID
+
+	
+
+AWREADY
+
+	
+
+WVALID
+
+	
+
+WREADY
+
+0
+
+	
+
+1
+
+	
+
+0
+
+	
+
+0
+
+	
+
+1
+
+1
+
+	
+
+1
+
+	
+
+1
+
+	
+
+0
+
+	
+
+1
+
+2
+
+	
+
+0
+
+	
+
+1
+
+	
+
+1
+
+	
+
+0
+
+3
+
+	
+
+0
+
+	
+
+1
+
+	
+
+1
+
+	
+
+1
+
+AW handshake: Cycle 1
+W handshake: Cycle 3
+
+Nếu Claude viết logic kiểu:
+
+TypeScript
+if (awvalid && awready && wvalid && wready) {
+  completeWrite();
+}
+
+thì sai về mặt mô hình transaction, vì AW và W có thể được chấp nhận độc lập.
+
+2.2. AXI4 không có WID
+
+Đây là điểm đặc biệt quan trọng đối với verification.
+
+Giả sử:
+
+Transaction
+
+	
+
+AWID
+
+	
+
+AWADDR
+
+TX0
+
+	
+
+3
+
+	
+
+0x1000
+
+TX1
+
+	
+
+3
+
+	
+
+0x2000
+
+TX2
+
+	
+
+3
+
+	
+
+0x3000
+
+Ba transaction có cùng ID.
+
+Không thể sử dụng AWID làm unique key để quản lý write transaction.
+
+Cần có internal transaction handle riêng, đồng thời quản lý thứ tự AW acceptance để liên kết các write data burst tương ứng.
+
+2.3. VALID/READY phải được xử lý theo clock edge
+
+Điều kiện transfer:
+
+𝑇
+𝑟
+𝑎
+𝑛
+𝑠
+𝑓
+𝑒
+𝑟
+=
+𝑉
+𝐴
+𝐿
+𝐼
+𝐷
+∧
+𝑅
+𝐸
+𝐴
+𝐷
+𝑌
+Transfer=VALID∧READY
+
+Nhưng điều quan trọng là transfer được ghi nhận tại active clock edge, không phải bất kỳ thời điểm nào khi hai tín hiệu cùng bằng 1.
+
+Nếu không, waveform và transaction counter có thể bị lệch.
+
+2.4. Không được mô phỏng tất cả channel theo một hàng đợi duy nhất
+
+Năm channel phải có trạng thái riêng.
+
+Ví dụ, trong cùng một cycle có thể xảy ra:
+
+AW handshake.
+
+W handshake.
+
+AR handshake.
+
+R handshake.
+
+Do đó, simulator cần có khả năng đánh giá nhiều handshake trong cùng một cycle.
+
+2.5. Phân biệt simulation model và VFX
+
+Mình muốn Claude xây dựng hai lớp độc lập:
+
+Protocol Model: xác định transaction nào được chấp nhận.
+
+VFX Engine: hiển thị transaction đó bằng ánh sáng, particle và animation.
+
+Nếu VFX chạy chậm, protocol simulation vẫn phải cho ra kết quả giống nhau.
+
+3. Thứ tự mình khuyên anh giao Claude triển khai
+
+Không nên yêu cầu Claude làm toàn bộ specification trong một lần. Hãy chia thành các nhiệm vụ nhỏ để dễ kiểm soát chất lượng.
+
+Task 1 – Core Protocol Engine
+
+Bắt đầu tại đây
+
+Xây dựng clock, reset, VALID/READY và 5 channel model. Chưa cần 3D.
+
+Task 2 – Read/Write Transaction Engine
+
+Xây dựng burst, beat tracking, transaction queues và ID management.
+
+Task 3 – Protocol Checker
+
+Xây dựng checker, error reporting và test scenarios.
+
+Task 4 – Interactive UI
+
+Xây dựng Master, Slave, 5 channel paths, signal inspector.
+
+Task 5 – Waveform & Timeline
+
+Xây dựng cycle viewer, event log và replay.
+
+Task 6 – 3D VFX
+
+Thêm particle, data flow, glow và các hiệu ứng tương tác.
+
+4. Prompt đầu tiên gửi Claude
+
+Sau khi đưa Technical Specification ở trên cho Claude, anh có thể gửi prompt này để bắt đầu:
+
+Writing
+
+Please read the complete AXI4 Full Protocol Visualizer
+Technical Specification.
+
+For now, implement Phase 1: Protocol Foundation only.
+
+Requirements:
+
+Inspect the existing repository before making changes.
+
+Set up the TypeScript protocol module.
+
+Define configurable AXI4 Full signal types.
+
+Implement the discrete-cycle clock model.
+
+Implement reset handling.
+
+Implement independent VALID/READY handshake
+detection.
+
+Implement payload stability checking during
+backpressure.
+
+Add unit tests for all handshake combinations.
+
+Add tests for VALID and payload stability.
+
+Keep the protocol model independent of React
+and all visualization code.
+
+Do not implement the 3D interface yet.
+
+Do not skip tests or replace protocol logic with
+hardcoded animation behavior.
+
+Before coding, provide the proposed module structure
+and explain the responsibilities of each module.
+
+After implementation, run all relevant tests and
+report the results, known limitations, and the next
+recommended implementation phase.
+
+Lời khuyên cuối cùng: Với dự án này, mình muốn anh giữ vững thứ tự Protocol → Transaction → Event → Waveform → Visualization → VFX. Nếu làm đúng thứ tự, AXI Visualizer sẽ không chỉ là một sản phẩm đẹp mắt mà còn có thể trở thành công cụ hỗ trợ debug và học kiến trúc NPU thực sự.
+
+If you want, I can:
+
+Develop detailed AXI write transaction flow
+Explain handling of multiple outstanding transactions
+Outline event model for AXI protocol simulation
+ChatGPT can make mistakes. Check important info.
+Latest response
+
+Think
