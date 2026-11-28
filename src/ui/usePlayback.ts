@@ -21,7 +21,9 @@ export function usePlayback(cycleCount: number) {
     let raf = 0
     let last = performance.now()
     const tick = (now: number) => {
-      const dt = Math.min((now - last) / 1000, 0.1)
+      // The first rAF timestamp can be earlier than the performance.now() taken above; a negative dt
+      // would push t below 0 and select cycle -1.
+      const dt = Math.max(0, Math.min((now - last) / 1000, 0.1))
       last = now
       let t = tRef.current + dt * speedRef.current
       if (t >= end) {

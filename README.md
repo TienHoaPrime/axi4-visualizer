@@ -13,9 +13,12 @@ chỉ dành cho INCR; FIXED tối đa 16 beat; WRAP chỉ 2/4/8/16 beat).
 ```bash
 npm install
 npm run dev      # http://localhost:5173 (hoặc cấu hình "axi4-visualizer" trong .claude/launch.json, cổng 5180)
-npm test         # 46 test cho lớp giao thức, độc lập với UI
+npm test         # 51 test: lớp giao thức và lời thuyết minh, không cần trình duyệt
 npm run build
 ```
+
+Hai chế độ: **Học** (cảnh 3D, thẻ bài học và lời giải thích từng chu kỳ, sinh tự động từ monitor) và
+**Phân tích** (waveform, inspector, nhật ký sự kiện, lỗi checker).
 
 Phím tắt: `Space` chạy/dừng, `←` `→` lùi/tiến 1 chu kỳ. Bấm vào làn kênh, khối Master/Slave, giao dịch,
 hoặc waveform để xem chi tiết / nhảy tới chu kỳ đó.
