@@ -3,6 +3,8 @@
 Web 3D tương tác mô phỏng giao thức AMBA AXI4 Full: 1 master, 1 slave, 5 kênh độc lập (AW, W, B, AR, R),
 chạy theo từng chu kỳ clock, có waveform, inspector và checker giao thức.
 
+**Chạy online:** https://tienhoaprime.github.io/axi4-visualizer/ (tự deploy mỗi lần push lên `main`, sau khi test đạt).
+
 Nguồn yêu cầu: `docs/chatgpt_axi_spec.txt` (đặc tả do ChatGPT soạn, đã đối chiếu và sửa một chỗ: AxLEN tới 255
 chỉ dành cho INCR; FIXED tối đa 16 beat; WRAP chỉ 2/4/8/16 beat).
 
