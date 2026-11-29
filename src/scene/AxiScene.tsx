@@ -70,9 +70,14 @@ type TRef = Props['tRef']
 
 const ease = (f: number) => (f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2)
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
-/** Position inside the current cycle (0..1); loops on the wall clock while paused so the scene stays alive. */
-const cycleFrac = (tRef: TRef, playing: boolean, elapsed: number) =>
-  playing ? tRef.current - Math.floor(tRef.current) : (elapsed * 0.6) % 1
+/**
+ * Position inside the current cycle (0..1). Paused = a still frame: a cycle reached by seeking
+ * (fraction 0) shows its handshakes mid-flight so they still read as transfers.
+ */
+const cycleFrac = (tRef: TRef, playing: boolean) => {
+  const f = tRef.current - Math.floor(tRef.current)
+  return playing || f > 0 ? f : 0.5
+}
 
 /** 0 for a fresh stall, 1 after 8 or more waiting cycles. */
 const heatOf = (stall: number) => clamp01((stall - 1) / 7)
@@ -141,16 +146,16 @@ function Packet({ ch, sample, tRef, playing, stall, last, beat }: {
   useFrame((state) => {
     if (!group.current || !mesh.current) return
     const t = state.clock.elapsedTime
-    const f = cycleFrac(tRef, playing, t)
+    const f = cycleFrac(tRef, playing)
     if (transfer) {
       group.current.position.x = src + (dst - src) * ease(f)
       mesh.current.scale.setScalar(1)
     } else {
       // the longer the wait, the faster and harder the packet "pushes" against the closed READY
       group.current.position.x = src + dir * 0.45
-      mesh.current.scale.setScalar(1 + (0.12 + 0.1 * heat) * Math.sin(t * (8 + 10 * heat)))
+      mesh.current.scale.setScalar(playing ? 1 + (0.12 + 0.1 * heat) * Math.sin(t * (8 + 10 * heat)) : 1)
     }
-    if (ring.current) ring.current.rotation.z = t * 4
+    if (ring.current && playing) ring.current.rotation.z = t * 4
   })
 
   // Always mounted (hidden when idle): mounting/unmounting drei <Html> every cycle is costly and noisy.
@@ -241,11 +246,12 @@ function BurstRail({ ch, info }: { ch: Channel; info: BurstInfo }) {
 const SPARKS = 12
 
 /** Shockwave ring and sparks, spread over the two cycles after the violation. */
-function ErrorBurst({ x, cycle, tRef, playing }: { x: number; cycle: number; tRef: TRef; playing: boolean }) {
+function ErrorBurst({ x, cycle, tRef }: { x: number; cycle: number; tRef: TRef }) {
   const ring = useRef<Mesh>(null)
   const sparks = useRef<Group>(null)
-  useFrame((state) => {
-    const f = playing ? clamp01((tRef.current - cycle) / 2) : (state.clock.elapsedTime * 0.5) % 1
+  useFrame(() => {
+    // driven by playback time only, so a paused scene shows a still frame of the burst
+    const f = clamp01((tRef.current - cycle) / 2)
     if (ring.current) {
       ring.current.scale.setScalar(1 + f * 9)
       ;(ring.current.material as MeshBasicMaterial).opacity = 1 - f
@@ -298,7 +304,7 @@ function Lane({ ch, y, sample, selected, highlighted, fx, tRef, playing, onSelec
   useFrame((state) => {
     if (!mat.current) return
     mat.current.emissiveIntensity = err
-      ? 1.6 + 1.4 * Math.abs(Math.sin(state.clock.elapsedTime * 14))
+      ? (playing ? 1.6 + 1.4 * Math.abs(Math.sin(state.clock.elapsedTime * 14)) : 2.6)
       : highlighted ? 1.4 : intensity
   })
 
@@ -323,7 +329,7 @@ function Lane({ ch, y, sample, selected, highlighted, fx, tRef, playing, onSelec
       <Lamp x={-dir * (FACE_X - 0.18)} on={sample.aresetn && s.valid} color={CH_COLOR[ch]} label={`${ch}VALID`} />
       <Lamp x={dir * (FACE_X - 0.18)} on={sample.aresetn && s.ready} color={CH_COLOR[ch]} label={`${ch}READY`} />
       {fx.burst && <BurstRail ch={ch} info={fx.burst} />}
-      {err && <ErrorBurst key={fx.errors[0].cycle} x={fx.errX} cycle={fx.errors[0].cycle} tRef={tRef} playing={playing} />}
+      {err && <ErrorBurst key={fx.errors[0].cycle} x={fx.errX} cycle={fx.errors[0].cycle} tRef={tRef} />}
 
       {/* labels stay mounted and are hidden with CSS (see Packet) */}
       <Html position={[0, -0.36, 0]} center zIndexRange={[5, 0]} distanceFactor={DF}>
@@ -341,8 +347,8 @@ function Lane({ ch, y, sample, selected, highlighted, fx, tRef, playing, onSelec
 }
 
 /** Progress of an accepted transaction inside the slave: data beats received/sent out of AxLEN+1. */
-function RackSlot({ t, cycle, x, y, selected, onSelect }: {
-  t: Txn; cycle: number; x: number; y: number; selected: boolean; onSelect: () => void
+function RackSlot({ t, cycle, x, y, selected, playing, onSelect }: {
+  t: Txn; cycle: number; x: number; y: number; selected: boolean; playing: boolean; onSelect: () => void
 }) {
   const fill = useRef<MeshStandardMaterial>(null)
   const n = t.len + 1
@@ -350,7 +356,7 @@ function RackSlot({ t, cycle, x, y, selected, onSelect }: {
   const waitB = t.kind === 'write' && t.lastDataCycle !== undefined && t.lastDataCycle < cycle
   const c = idColor(t.id)
   useFrame((state) => {
-    if (fill.current) fill.current.emissiveIntensity = waitB ? 1.4 + Math.sin(state.clock.elapsedTime * 6) : 1.2
+    if (fill.current) fill.current.emissiveIntensity = waitB ? (playing ? 1.4 + Math.sin(state.clock.elapsedTime * 6) : 2) : 1.2
   })
   const w = Math.max(0.06, 0.72 * p)
   return (
@@ -368,8 +374,8 @@ function RackSlot({ t, cycle, x, y, selected, onSelect }: {
   )
 }
 
-function SlaveRack({ txns, cycle, selTxn, onSelect }: {
-  txns: Txn[]; cycle: number; selTxn?: string; onSelect: (s: Selection) => void
+function SlaveRack({ txns, cycle, selTxn, playing, onSelect }: {
+  txns: Txn[]; cycle: number; selTxn?: string; playing: boolean; onSelect: (s: Selection) => void
 }) {
   const cols = [txns.filter((t) => t.kind === 'write'), txns.filter((t) => t.kind === 'read')]
   return (
@@ -381,7 +387,7 @@ function SlaveRack({ txns, cycle, selTxn, onSelect }: {
       </Html>
       {cols.map((col, ci) => col.slice(0, RACK_ROWS).map((t, i) => (
         <RackSlot key={t.handle} t={t} cycle={cycle} x={ci === 0 ? -0.45 : 0.45} y={2.4 - i * 0.42}
-          selected={selTxn === t.handle} onSelect={() => onSelect({ kind: 'txn', handle: t.handle })} />
+          selected={selTxn === t.handle} playing={playing} onSelect={() => onSelect({ kind: 'txn', handle: t.handle })} />
       )))}
     </>
   )
@@ -422,9 +428,10 @@ function MasterChips({ chips }: { chips: Txn[] }) {
 
 function Clock({ tRef, playing }: { tRef: TRef; playing: boolean }) {
   const mesh = useRef<Mesh>(null)
-  useFrame((state) => {
+  useFrame(() => {
     if (!mesh.current) return
-    const f = playing ? tRef.current % 1 : (state.clock.elapsedTime * 0.6) % 1
+    // paused: hold the clock high (the rising edge where this cycle's transfers are sampled)
+    const f = playing ? tRef.current % 1 : 0
     const high = f < 0.5
     const m = mesh.current.material as unknown as { emissiveIntensity: number }
     m.emissiveIntensity = high ? 2.5 : 0.2
@@ -481,7 +488,7 @@ export function AxiScene(p: Props) {
       </Block>
       <Block side={1} title="AXI SLAVE" sub="Memory"
         selected={selection.kind === 'block' && selection.which === 'slave'} onSelect={() => onSelect({ kind: 'block', which: 'slave' })}>
-        <SlaveRack txns={accepted} cycle={cycle} selTxn={selTxn} onSelect={onSelect} />
+        <SlaveRack txns={accepted} cycle={cycle} selTxn={selTxn} playing={p.playing} onSelect={onSelect} />
       </Block>
 
       {LANES.map(({ ch, y }) => {
